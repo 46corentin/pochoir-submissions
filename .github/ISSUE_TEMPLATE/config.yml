@@ -1,1 +1,5 @@
+# POCHOIR submissions and removal requests are plain issues whose title
+# and text are prefilled by links on the site (see js/submit.js). The
+# public submissions repository must allow blank issues and should not
+# define issue forms, which would get in the way of the prefilled text.
 blank_issues_enabled: true
