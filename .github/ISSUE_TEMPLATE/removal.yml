@@ -1,0 +1,24 @@
+name: Removal request
+description: Ask for an artwork to be removed from the POCHOIR feed.
+title: "Removal request"
+labels: ["removal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. If you prefer not to describe the artwork publicly, give only its id or link.
+        Removal takes the artwork out of the feed and the current site. Copies that already exist (Git history, forks, caches, links people saved) cannot be fully removed.
+  - type: input
+    id: artwork
+    attributes:
+      label: Artwork id or link
+      description: The id from the feed, or the POCHOIR link of the artwork.
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: Optional.
+    validations:
+      required: false

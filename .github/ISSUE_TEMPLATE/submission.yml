@@ -1,0 +1,41 @@
+name: Face submission
+description: Submit a POCHOIR artwork to the public feed. Use the "Submit to feed" button on the POCHOIR preview page; it fills this form for you.
+title: "Face submission"
+labels: ["submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is **public**. A maintainer will review it and, if approved, add the artwork to the public feed and repository.
+        Anyone with the encoded data or link below can reconstruct the artwork. Do not edit the encoded data.
+  - type: input
+    id: version
+    attributes:
+      label: Protocol version
+      placeholder: v1
+    validations:
+      required: true
+  - type: textarea
+    id: artwork
+    attributes:
+      label: Encoded artwork
+      description: 683 Base64URL characters (protocol v1).
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Preview link
+      description: Optional. The POCHOIR link of this artwork.
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Consent
+      options:
+        - label: I want to submit this artwork publicly. I understand that GitHub issues are public, that an approved artwork is published in the public feed and repository, and that removal from Git history and existing copies cannot be guaranteed.
+          required: true
+        - label: The face in this artwork is mine, or I have permission to publish a portrait of it.
+          required: true
