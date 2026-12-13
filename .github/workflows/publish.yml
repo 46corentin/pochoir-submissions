@@ -1,0 +1,102 @@
+# Publishes face submissions to the POCHOIR feed.
+#
+# Approval mode (default): when the repository owner adds the "approved"
+# label to a submission issue, this workflow validates the artwork, adds it
+# to data/feed.json in the site repository (which redeploys the site),
+# comments, and closes the issue. Labels added by anyone else are ignored.
+#
+# Fully automatic mode: set the repository variable AUTO_PUBLISH to "true"
+# (Settings > Secrets and variables > Actions > Variables). Every new
+# submission is then published as soon as it is opened, without review.
+# Delete the variable (or set it to anything else) to go back.
+#
+# Needs the secret POCHOIR_SITE_TOKEN: a fine-grained personal access token
+# with "Contents: Read and write" on the site repository only. See README.
+#
+# Security: the issue text is untrusted. It is never put into a shell
+# command; the script reads it from the event file and only parses it.
+
+name: Publish submissions
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  issues: write
+
+# One publication at a time, so two approvals never race on feed.json.
+concurrency:
+  group: publish-feed
+  cancel-in-progress: false
+
+env:
+  SITE_REPOSITORY: 46corentin/pochoir
+  SITE_URL: https://46corentin.github.io/pochoir/
+
+jobs:
+  publish:
+    if: >-
+      github.event.issue.state == 'open' && (
+        (github.event.action == 'labeled' &&
+         github.event.label.name == 'approved' &&
+         github.event.sender.login == github.repository_owner) ||
+        (github.event.action == 'opened' && vars.AUTO_PUBLISH == 'true')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Check that the site token is configured
+        env:
+          SITE_TOKEN: ${{ secrets.POCHOIR_SITE_TOKEN }}
+        run: |
+          if [ -z "$SITE_TOKEN" ]; then
+            echo "::error::The POCHOIR_SITE_TOKEN secret is missing. See the README of this repository."
+            exit 1
+          fi
+
+      - name: Check out the site repository
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.SITE_REPOSITORY }}
+          token: ${{ secrets.POCHOIR_SITE_TOKEN }}
+          path: site
+
+      - name: Add the artwork to the feed
+        id: publish
+        working-directory: site
+        run: |
+          git config user.name "pochoir-publisher"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          comment="$RUNNER_TEMP/comment.md"
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+            status=$(python3 tools/publish_submission.py "$GITHUB_EVENT_PATH" data/feed.json "$comment")
+            echo "Result: $status"
+            if [ "$status" != published ]; then break; fi
+            git add data/feed.json
+            git commit --quiet -m "Publish submission #$ISSUE" -m "From https://github.com/$GITHUB_REPOSITORY/issues/$ISSUE"
+            if git push --quiet origin HEAD:main; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::Could not push to $SITE_REPOSITORY"; exit 1; fi
+            sleep $((attempt * 5))
+          done
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "comment=$comment" >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the issue
+        if: steps.publish.outputs.status != 'ignored'
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F "body=@${{ steps.publish.outputs.comment }}" --silent
+
+      - name: Label and close published submissions
+        if: steps.publish.outputs.status == 'published' || steps.publish.outputs.status == 'duplicate'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels" -f "labels[]=published" --silent
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE" -f state=closed -f state_reason=completed --silent
+
+      - name: Label invalid submissions
+        if: steps.publish.outputs.status == 'invalid'
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels" -f "labels[]=invalid" --silent
